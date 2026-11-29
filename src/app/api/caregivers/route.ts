@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { readDB, writeDB, CaregiverRelationshipRecord, normalizePhoneNumber } from '@/lib/db';
+import { readPersistentDB, writePersistentDB, CaregiverRelationshipRecord, normalizePhoneNumber } from '@/lib/db';
 
 export async function GET(req: NextRequest) {
   try {
@@ -7,7 +7,7 @@ export async function GET(req: NextRequest) {
     const sessionUserId = req.cookies.get('carebridge_session')?.value;
     const patientUserId = sessionUserId || searchParams.get('userId') || 'usr_demo_1';
 
-    const db = readDB();
+    const db = await readPersistentDB();
     const relationships = (db.caregiverRelationships || []).filter(
       (rel) => rel.patientUserId === patientUserId
     );
@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
     }
 
     db.caregiverRelationships.unshift(newRecord);
-    writeDB(db);
+    await writePersistentDB(db);
 
     return NextResponse.json({ success: true, caregiver: newRecord });
   } catch (err) {
