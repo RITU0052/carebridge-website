@@ -316,15 +316,6 @@ export function normalizePhoneNumber(phone: string): string {
 const INITIAL_DB: DatabaseSchema = {
   users: [
     {
-      id: 'usr_demo_1',
-      name: 'Sarah Jenkins',
-      email: 'sarah@example.com',
-      passwordHash: 'password123',
-      role: 'Caregiver',
-      isVerified: true,
-      createdAt: new Date().toISOString(),
-    },
-    {
       id: 'usr_admin_1',
       name: 'CareBridge Administrator',
       email: 'admin@carebridge.com',
@@ -730,7 +721,7 @@ export async function readPersistentDB(): Promise<DatabaseSchema> {
   const rows = (await sql`SELECT data FROM carebridge_app_state WHERE id = 'main'`) as unknown as Array<{ data: Partial<DatabaseSchema> }>;
   if (rows.length > 0) {
     const stored = rows[0].data as Partial<DatabaseSchema>;
-    return {
+    const db: DatabaseSchema = {
       ...INITIAL_DB,
       ...stored,
       users: stored.users || [],
@@ -747,6 +738,27 @@ export async function readPersistentDB(): Promise<DatabaseSchema> {
       adherenceLogs: stored.adherenceLogs || [],
       overdueReminderLogs: stored.overdueReminderLogs || [],
     };
+
+    // One-time cleanup of the hard-coded sample account and records belonging to it.
+    const demoUserId = 'usr_demo_1';
+    const hadDemoAccount = db.users.some((user) => user.id === demoUserId || user.email?.toLowerCase() === 'sarah@example.com');
+    if (hadDemoAccount) {
+      db.users = db.users.filter((user) => user.id !== demoUserId && user.email?.toLowerCase() !== 'sarah@example.com');
+      db.medicines = db.medicines.filter((item) => item.userId !== demoUserId);
+      db.vitals = db.vitals.filter((item) => item.userId !== demoUserId);
+      db.reports = db.reports.filter((item) => item.userId !== demoUserId);
+      db.emergencyContacts = db.emergencyContacts.filter((item) => item.userId !== demoUserId);
+      db.feedback = db.feedback.filter((item) => item.userId !== demoUserId);
+      db.caregiverRelationships = db.caregiverRelationships.filter((item) => item.patientUserId !== demoUserId && item.caregiverUserId !== demoUserId);
+      db.notificationPreferences = db.notificationPreferences.filter((item) => item.userId !== demoUserId);
+      db.notificationLogs = db.notificationLogs.filter((item) => item.userId !== demoUserId);
+      db.adherenceLogs = db.adherenceLogs.filter((item) => item.userId !== demoUserId);
+      db.overdueReminderLogs = db.overdueReminderLogs.filter((item) => item.userId !== demoUserId);
+      if (db.aiRequests) db.aiRequests = db.aiRequests.filter((item) => item.userId !== demoUserId);
+      await writePersistentDB(db);
+    }
+
+    return db;
   }
 
   const initial = JSON.parse(JSON.stringify(INITIAL_DB)) as DatabaseSchema;
