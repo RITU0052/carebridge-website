@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
     }
 
     const normalizedPhone = normalizePhoneNumber(caregiverPhone);
-    const db = readDB();
+    const db = await readPersistentDB();
 
     const newRecord: CaregiverRelationshipRecord = {
       id: 'rel_' + Math.random().toString(36).substring(2, 9),
@@ -94,7 +94,7 @@ export async function DELETE(req: NextRequest) {
       return true;
     });
 
-    writeDB(db);
+    await writePersistentDB(db);
     return NextResponse.json({ success: true, message: 'Caregiver permission revoked successfully.' });
   } catch (err) {
     console.error('Delete caregiver error:', err);
