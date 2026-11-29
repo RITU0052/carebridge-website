@@ -1,3 +1,4 @@
+import { neon } from '@neondatabase/serverless';
 import fs from 'fs';
 import path from 'path';
 
@@ -700,4 +701,70 @@ export function writeDB(dbData: DatabaseSchema): boolean {
       return false;
     }
   }
+}
+
+
+/**
+ * Durable shared storage for Vercel serverless functions.
+ * The complete app state is kept in one JSONB row so existing record types
+ * remain compatible while API routes migrate away from ephemeral /tmp files.
+ */
+let persistentSql: ReturnType<typeof neon> | null = null;
+
+function getPersistentSql() {
+  const connectionString = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+  if (!connectionString) {
+    throw new Error('Neon database is not configured. DATABASE_URL is missing.');
+  }
+  if (!persistentSql) persistentSql = neon(connectionString);
+  return persistentSql;
+}
+
+export async function readPersistentDB(): Promise<DatabaseSchema> {
+  const sql = getPersistentSql();
+  await sql`CREATE TABLE IF NOT EXISTS carebridge_app_state (
+    id TEXT PRIMARY KEY,
+    data JSONB NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`;
+  const rows = await sql`SELECT data FROM carebridge_app_state WHERE id = 'main'`;
+  if (rows.length > 0) {
+    const stored = rows[0].data as Partial<DatabaseSchema>;
+    return {
+      ...INITIAL_DB,
+      ...stored,
+      users: stored.users || [],
+      pendingSignups: stored.pendingSignups || [],
+      medicines: stored.medicines || [],
+      vitals: stored.vitals || [],
+      reports: stored.reports || [],
+      emergencyContacts: stored.emergencyContacts || [],
+      feedback: stored.feedback || [],
+      emailLogs: stored.emailLogs || [],
+      caregiverRelationships: stored.caregiverRelationships || [],
+      notificationPreferences: stored.notificationPreferences || [],
+      notificationLogs: stored.notificationLogs || [],
+      adherenceLogs: stored.adherenceLogs || [],
+      overdueReminderLogs: stored.overdueReminderLogs || [],
+    };
+  }
+
+  const initial = JSON.parse(JSON.stringify(INITIAL_DB)) as DatabaseSchema;
+  await sql`INSERT INTO carebridge_app_state (id, data) VALUES ('main', ${JSON.stringify(initial)}::jsonb)
+    ON CONFLICT (id) DO NOTHING`;
+  const seeded = await sql`SELECT data FROM carebridge_app_state WHERE id = 'main'`;
+  return (seeded[0]?.data as DatabaseSchema) || initial;
+}
+
+export async function writePersistentDB(dbData: DatabaseSchema): Promise<boolean> {
+  const sql = getPersistentSql();
+  await sql`CREATE TABLE IF NOT EXISTS carebridge_app_state (
+    id TEXT PRIMARY KEY,
+    data JSONB NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`;
+  await sql`INSERT INTO carebridge_app_state (id, data, updated_at)
+    VALUES ('main', ${JSON.stringify(dbData)}::jsonb, NOW())
+    ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()`;
+  return true;
 }
