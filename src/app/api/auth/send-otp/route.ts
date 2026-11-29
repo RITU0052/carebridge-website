@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { readDB, writeDB, PendingSignupRecord } from '@/lib/db';
+import { readPersistentDB, writePersistentDB, PendingSignupRecord } from '@/lib/db';
 import { sendOtpEmail } from '@/lib/mailer';
 import { checkRateLimit } from '@/lib/rateLimit';
 import { hashPassword } from '@/lib/passwords';
@@ -21,7 +21,7 @@ export async function POST(req: NextRequest) {
 
     console.log(`[OTP] Email validated: true, Purpose: ${purpose}`);
     const cleanEmail = email.trim().toLowerCase();
-    const db = readDB();
+    const db = await readPersistentDB();
     const existingUser = db.users.find((u) => u.email.toLowerCase() === cleanEmail);
 
     if (purpose === 'login') {
@@ -61,7 +61,7 @@ export async function POST(req: NextRequest) {
       existingUser.otpCode = otpCode;
       existingUser.otpExpiresAt = otpExpiresAt;
 
-      const dbSaved = writeDB(db);
+      const dbSaved = await writePersistentDB(db);
       if (!dbSaved) {
         console.error('[OTP] OTP storage failed');
         return NextResponse.json(
