@@ -79,23 +79,32 @@ export async function POST(req: NextRequest) {
     const connectedCaregivers = (db.caregiverRelationships || []).filter(
       (rel) => rel.patientUserId === userId
     );
-    const emailCaregivers = connectedCaregivers.filter((rel) => rel.emailAlertsEnabled && rel.caregiverEmail);
+    const emailCaregivers = connectedCaregivers.filter(
+      (rel) => rel.emailAlertsEnabled && Boolean(rel.caregiverEmail?.trim())
+    );
     const emailResults: any[] = [];
 
-    if ((status === 'Taken' || status === 'Missed' || status === 'Skipped') && userPrefs.emailNotifications) {
-      const recipients = emailCaregivers.length > 0
-        ? emailCaregivers.map((cg) => ({ name: cg.caregiverName, email: cg.caregiverEmail! }))
-        : patientUser?.email ? [{ name: patientName, email: patientUser.email }] : [];
-      for (const recipient of recipients) {
+    if (
+      (status === 'Taken' || status === 'Missed' || status === 'Skipped') &&
+      userPrefs.emailNotifications &&
+      userPrefs.caregiverStatusAlerts
+    ) {
+      for (const caregiver of emailCaregivers) {
+        const recipientEmail = caregiver.caregiverEmail!.trim().toLowerCase();
         const emailResponse = await sendCaregiverMedicineStatusEmail(
-          recipient.email, patientName, medicine.name, medicine.dosage, timeDisplay,
-          status === 'Taken' ? 'Taken' : 'Missed'
+          recipientEmail,
+          patientName,
+          medicine.name,
+          medicine.dosage,
+          timeDisplay,
+          status === 'Taken' ? 'Taken' : 'Missed',
+          caregiver.caregiverName
         );
         const emailLog: NotificationLogRecord = {
           id: 'ntf_' + Math.random().toString(36).substring(2, 9),
           userId,
           type: status === 'Taken' ? 'medicine_taken' : 'medicine_skipped',
-          recipient: recipient.email,
+          recipient: recipientEmail,
           channel: 'email',
           status: emailResponse.success ? 'SENT' : emailResponse.simulated ? 'NOT_CONFIGURED' : 'FAILED',
           failureReason: emailResponse.error,
@@ -103,7 +112,22 @@ export async function POST(req: NextRequest) {
         };
         if (!db.notificationLogs) db.notificationLogs = [];
         db.notificationLogs.unshift(emailLog);
-        emailResults.push({ caregiverName: recipient.name, recipient: recipient.email, sent: emailResponse.success, simulated: emailResponse.simulated || false, error: emailResponse.error });
+        emailResults.push({
+          caregiverName: caregiver.caregiverName,
+          recipient: recipientEmail,
+          sent: emailResponse.success,
+          simulated: emailResponse.simulated || false,
+          error: emailResponse.error,
+        });
+      }
+
+      if (emailCaregivers.length === 0) {
+        emailResults.push({
+          sent: false,
+          error: connectedCaregivers.length > 0
+            ? 'No linked caregiver has a saved email address with email alerts enabled.'
+            : 'No caregiver is linked to this patient.',
+        });
       }
     }
 
