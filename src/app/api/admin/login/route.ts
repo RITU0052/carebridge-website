@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { readDB, writeDB } from '@/lib/db';
+import { readDB, writeDB, readPersistentDB, writePersistentDB } from '@/lib/db';
 import {
   hashPassword,
   recordSecurityLog,
@@ -71,7 +71,7 @@ export async function POST(req: NextRequest) {
 
     // 2. Fallback to database user check if env check didn't match
     if (!isAuthenticated) {
-      const db = readDB();
+      const db = await readPersistentDB();
       const user = db.users.find(
         (u) =>
           u.email.toLowerCase() === email.toLowerCase() &&
@@ -117,11 +117,13 @@ export async function POST(req: NextRequest) {
     );
 
     // Update user lastLoginAt in DB if exists
-    const db = readDB();
-    const dbUserIdx = db.users.findIndex((u) => u.id === authenticatedUser.id);
-    if (dbUserIdx !== -1) {
-      db.users[dbUserIdx].lastLoginAt = new Date().toISOString();
-      writeDB(db);
+    if (authenticatedUser.id !== 'usr_admin_1') {
+      const db = await readPersistentDB();
+      const dbUserIdx = db.users.findIndex((u) => u.id === authenticatedUser.id);
+      if (dbUserIdx !== -1) {
+        db.users[dbUserIdx].lastLoginAt = new Date().toISOString();
+        await writePersistentDB(db);
+      }
     }
 
     const response = NextResponse.json({
