@@ -71,8 +71,7 @@ export async function POST(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   try {
-    const user = getAuthenticatedUser(req);
-    const sessionUserId = user?.id || 'usr_demo_1';
+    const sessionUserId = req.cookies.get('carebridge_session')?.value || 'usr_demo_1';
 
     const { searchParams } = new URL(req.url);
     const id = searchParams.get('id');
@@ -81,7 +80,7 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'Medicine ID required.' }, { status: 400 });
     }
 
-    const db = readDB();
+    const db = await readPersistentDB();
     const existing = db.medicines.find((m) => m.id === id);
 
     if (!existing) {
