@@ -661,21 +661,26 @@ export async function sendCaregiverMedicineStatusEmail(
   medicineName: string,
   dosage: string,
   scheduledTime: string,
-  status: 'Taken' | 'Missed'
+  status: 'Taken' | 'Missed',
+  caregiverName = 'Caregiver'
 ): Promise<MailDeliveryResult> {
   const { transporter, config } = createTransporter();
-  const subject = `CareBridge: ${medicineName} marked ${status}`;
+  const subject = `CareBridge: ${patientName} ${status === 'Taken' ? 'took' : 'missed'} ${medicineName}`;
   const statusColor = status === 'Taken' ? '#15803d' : '#be123c';
+  const actionText = status === 'Taken' ? 'has taken' : 'has missed';
   const html = `
-    <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:24px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;">
+    <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:24px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;color:#1e293b;">
       <h2 style="color:#0f766e;">CareBridge Medicine Update</h2>
-      <p>Hello,</p>
-      <p>${patientName} has marked a scheduled medicine dose as:</p>
+      <p>Hello ${caregiverName},</p>
+      <p>This is an update about the person you care for: <strong>${patientName}</strong>.</p>
+      <p>${patientName} ${actionText} their scheduled medicine dose.</p>
       <p style="font-size:22px;font-weight:700;color:${statusColor};">${status.toUpperCase()}</p>
-      <p><strong>Medicine:</strong> ${medicineName}</p>
-      <p><strong>Dosage:</strong> ${dosage}</p>
-      <p><strong>Scheduled time:</strong> ${scheduledTime}</p>
-      <p style="color:#64748b;font-size:12px;">Automated notification from CareBridge.</p>
+      <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;padding:16px;margin:16px 0;">
+        <p><strong>Medicine:</strong> ${medicineName}</p>
+        <p><strong>Dosage:</strong> ${dosage}</p>
+        <p><strong>Scheduled time:</strong> ${scheduledTime}</p>
+      </div>
+      <p style="color:#64748b;font-size:12px;">Automated caregiver notification from CareBridge.</p>
     </div>`;
   if (!transporter) {
     const error = 'SMTP credentials not configured (SMTP_USER/SMTP_PASS missing).';
