@@ -107,7 +107,7 @@ export async function POST(req: NextRequest) {
     user.otpCode = null;
     user.otpExpiresAt = null;
     user.isVerified = true;
-    writeDB(db);
+    await writePersistentDB(db);
     console.log('[OTP] Login verification successful: user verified');
 
     const { passwordHash: _ph, otpCode: _code, resetToken: _tok, ...safeUser } = user;
