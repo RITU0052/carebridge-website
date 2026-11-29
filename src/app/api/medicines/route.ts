@@ -10,7 +10,7 @@ export async function GET(req: NextRequest) {
     const requestedUserId = searchParams.get('userId');
 
     // IDOR Prevention: If a user specifies a target userId parameter, it MUST match their authenticated session ID
-    if (requestedUserId && user && requestedUserId !== user.id) {
+    if (requestedUserId && requestedUserId !== sessionUserId) {
       return NextResponse.json({ success: false, error: 'Unauthorized access to user medicine records.' }, { status: 403 });
     }
 
@@ -30,8 +30,7 @@ export async function POST(req: NextRequest) {
     const rateCheck = checkRateLimit(req, 'add-medicine', 20);
     if (!rateCheck.allowed && rateCheck.response) return rateCheck.response;
 
-    const user = getAuthenticatedUser(req);
-    const sessionUserId = user?.id || 'usr_demo_1';
+    const sessionUserId = req.cookies.get('carebridge_session')?.value || 'usr_demo_1';
 
     const body = await req.json();
     const { name, dosage, frequency, times, startDate, endDate, notes, remindersEnabled = true } = body;
@@ -45,7 +44,7 @@ export async function POST(req: NextRequest) {
     const cleanDosage = String(dosage).replace(/<[^>]*>?/gm, '').trim();
     const cleanNotes = notes ? String(notes).replace(/<[^>]*>?/gm, '').trim() : undefined;
 
-    const db = readDB();
+    const db = await readPersistentDB();
     const newMedicine: MedicineRecord = {
       id: 'med_' + Math.random().toString(36).substring(2, 9),
       userId: sessionUserId, // Derived strictly from authenticated session
@@ -95,7 +94,7 @@ export async function DELETE(req: NextRequest) {
     }
 
     db.medicines = db.medicines.filter((m) => m.id !== id);
-    writeDB(db);
+    await writePersistentDB(db);
 
     return NextResponse.json({ success: true, message: 'Medicine removed successfully.' });
   } catch (err) {
