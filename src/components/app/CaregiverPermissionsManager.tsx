@@ -41,7 +41,34 @@ export function CaregiverPermissionsManager() {
       const response = await fetch('/api/caregivers', { credentials: 'include', cache: 'no-store' });
       const data = await response.json();
       if (!response.ok || !data.success) throw new Error(data.error || 'Could not load caregiver access.');
-      setCaregivers((data.caregivers || []).map(mapCaregiver));
+      const savedCaregivers = data.caregivers || [];
+      if (savedCaregivers.length === 0 && user?.id) {
+        // Migrate caregiver entries created by the previous localStorage-only form.
+        const legacyKey = `carebridge_user_${user.id}_caregivers`;
+        const legacyEntries = JSON.parse(localStorage.getItem(legacyKey) || '[]');
+        const migrated: any[] = [];
+        for (const legacy of legacyEntries) {
+          const migrationResponse = await fetch('/api/caregivers', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({
+              caregiverName: legacy.name,
+              caregiverEmail: legacy.email,
+              relationship: legacy.role,
+              accessLevel: legacy.accessLevel,
+              emailAlertsEnabled: true,
+              whatsappAlertsEnabled: false,
+            }),
+          });
+          const migrationData = await migrationResponse.json();
+          if (migrationResponse.ok && migrationData.success) migrated.push(migrationData.caregiver);
+        }
+        if (migrated.length > 0) localStorage.removeItem(legacyKey);
+        setCaregivers(migrated.map(mapCaregiver));
+      } else {
+        setCaregivers(savedCaregivers.map(mapCaregiver));
+      }
     } catch (err: any) {
       setError(err.message || 'Could not load caregiver access.');
     } finally {
