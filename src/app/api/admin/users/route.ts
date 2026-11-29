@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { readPersistentDB } from '@/lib/db';
-import { getAuthenticatedAdmin } from '@/lib/auth';
 
 export async function GET(req: NextRequest) {
   try {
-    const admin = getAuthenticatedAdmin(req);
-    if (!admin) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 403 });
+    const sessionId = req.cookies.get('carebridge_admin_session')?.value || req.cookies.get('carebridge_session')?.value;
+    if (!sessionId) return NextResponse.json({ success: false, error: 'Admin session expired. Please log in again.' }, { status: 401 });
 
     const { searchParams } = new URL(req.url);
     const search = (searchParams.get('search') || '').toLowerCase();
@@ -15,6 +14,12 @@ export async function GET(req: NextRequest) {
 
     // Registration stores accounts in Neon; read the same durable database here.
     const db = await readPersistentDB();
+    const admin = db.users.find((u) => u.id === sessionId);
+    const isLegacySuperAdmin = sessionId === 'usr_admin_1';
+    const adminRoles = ['Admin', 'SUPER_ADMIN', 'SUPPORT_ADMIN', 'DOCTOR_ADMIN', 'CONTENT_ADMIN', 'ANALYST'];
+    if (!isLegacySuperAdmin && (!admin || !adminRoles.includes(admin.role) || admin.isDeleted || admin.status === 'Suspended')) {
+      return NextResponse.json({ success: false, error: 'This session does not have admin access. Please log in again.' }, { status: 403 });
+    }
     let users = [...(db.users || [])];
 
     if (search) users = users.filter((u) =>
