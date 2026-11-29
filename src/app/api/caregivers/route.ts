@@ -82,7 +82,7 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'Caregiver relationship ID required.' }, { status: 400 });
     }
 
-    const db = readDB();
+    const db = await readPersistentDB();
     db.caregiverRelationships = (db.caregiverRelationships || []).filter((rel) => {
       if (rel.id === id) {
         // Scoped check if session is active
