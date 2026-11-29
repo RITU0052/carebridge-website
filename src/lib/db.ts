@@ -727,7 +727,7 @@ export async function readPersistentDB(): Promise<DatabaseSchema> {
     data JSONB NOT NULL,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`;
-  const rows = await sql`SELECT data FROM carebridge_app_state WHERE id = 'main'`;
+  const rows = (await sql`SELECT data FROM carebridge_app_state WHERE id = 'main'`) as unknown as Array<{ data: Partial<DatabaseSchema> }>;
   if (rows.length > 0) {
     const stored = rows[0].data as Partial<DatabaseSchema>;
     return {
@@ -752,7 +752,7 @@ export async function readPersistentDB(): Promise<DatabaseSchema> {
   const initial = JSON.parse(JSON.stringify(INITIAL_DB)) as DatabaseSchema;
   await sql`INSERT INTO carebridge_app_state (id, data) VALUES ('main', ${JSON.stringify(initial)}::jsonb)
     ON CONFLICT (id) DO NOTHING`;
-  const seeded = await sql`SELECT data FROM carebridge_app_state WHERE id = 'main'`;
+  const seeded = (await sql`SELECT data FROM carebridge_app_state WHERE id = 'main'`) as unknown as Array<{ data: DatabaseSchema }>;
   return (seeded[0]?.data as DatabaseSchema) || initial;
 }
 
