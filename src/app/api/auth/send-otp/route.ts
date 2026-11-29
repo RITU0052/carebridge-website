@@ -157,7 +157,7 @@ export async function POST(req: NextRequest) {
 
       db.pendingSignups.push(newPendingRecord);
 
-      const dbSaved = writeDB(db);
+      const dbSaved = await writePersistentDB(db);
       if (!dbSaved) {
         console.error('[OTP] Pending signup DB write failed');
         return NextResponse.json(
