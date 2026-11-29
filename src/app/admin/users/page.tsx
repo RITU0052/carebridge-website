@@ -32,6 +32,7 @@ interface UserItem {
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<UserItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [roleFilter, setRoleFilter] = useState('ALL');
@@ -52,7 +53,11 @@ export default function AdminUsersPage() {
     });
     const { ok, data } = await safeFetchJson(`/api/admin/users?${query.toString()}`);
     if (ok && data?.success) {
-      setUsers(data.users);
+      setUsers(data.users || []);
+      setLoadError('');
+    } else {
+      setUsers([]);
+      setLoadError(data?.error || 'Unable to load users. Please log in again and retry.');
     }
     setLoading(false);
   }, [search, statusFilter, roleFilter, sortBy]);
@@ -155,6 +160,12 @@ export default function AdminUsersPage() {
           </select>
         </div>
       </div>
+
+      {loadError && (
+        <div role="alert" className="rounded-xl border border-rose-800 bg-rose-950/40 px-4 py-3 text-sm text-rose-300">
+          {loadError}
+        </div>
+      )}
 
       {/* Users Table */}
       <div className="bg-slate-900/90 rounded-3xl border border-slate-800 overflow-hidden shadow-xl">
