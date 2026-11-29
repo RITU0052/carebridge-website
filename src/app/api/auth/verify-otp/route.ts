@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { readDB, writeDB } from '@/lib/db';
+import { readPersistentDB, writePersistentDB } from '@/lib/db';
 import { checkRateLimit } from '@/lib/rateLimit';
 
 export async function POST(req: NextRequest) {
@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
 
     const cleanEmail = email.trim().toLowerCase();
     const cleanCode = String(otpCode).trim();
-    const db = readDB();
+    const db = await readPersistentDB();
 
     if (purpose === 'signup') {
       if (!db.pendingSignups) db.pendingSignups = [];
@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
 
       // Single-use OTP: consume pending record
       db.pendingSignups.splice(pendingIndex, 1);
-      writeDB(db);
+      await writePersistentDB(db);
       console.log(`[OTP] Signup verification successful: User account ${user.id} created & verified`);
 
       const { passwordHash: _ph, otpCode: _code, resetToken: _tok, ...safeUser } = user;
