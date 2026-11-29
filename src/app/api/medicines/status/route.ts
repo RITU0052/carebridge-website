@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { readDB, writeDB, MedicineAdherenceLogRecord, NotificationLogRecord } from '@/lib/db';
+import { readPersistentDB, writePersistentDB, MedicineAdherenceLogRecord, NotificationLogRecord } from '@/lib/db';
 import { sendCaregiverMedicineStatusAlert } from '@/lib/whatsapp';
 import { sendCaregiverMedicineStatusEmail } from '@/lib/mailer';
 
@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const db = readDB();
+    const db = await readPersistentDB();
     const medicine = db.medicines.find((m) => m.id === medicineId);
 
     if (!medicine) {
@@ -172,7 +172,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    writeDB(db);
+    await writePersistentDB(db);
 
     return NextResponse.json({
       success: true,
