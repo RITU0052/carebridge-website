@@ -1,12 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { readDB, writeDB, MedicineRecord } from '@/lib/db';
-import { getAuthenticatedUser } from '@/lib/auth';
+import { readPersistentDB, writePersistentDB, MedicineRecord } from '@/lib/db';
 import { checkRateLimit } from '@/lib/rateLimit';
 
 export async function GET(req: NextRequest) {
   try {
-    const user = getAuthenticatedUser(req);
-    const sessionUserId = user?.id || 'usr_demo_1'; // Safe fallback for unauthenticated demo state
+    const sessionUserId = req.cookies.get('carebridge_session')?.value || 'usr_demo_1';
 
     const { searchParams } = new URL(req.url);
     const requestedUserId = searchParams.get('userId');
@@ -16,8 +14,8 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'Unauthorized access to user medicine records.' }, { status: 403 });
     }
 
-    const userId = user ? user.id : sessionUserId;
-    const db = readDB();
+    const userId = sessionUserId;
+    const db = await readPersistentDB();
     const medicines = db.medicines.filter((m) => m.userId === userId);
 
     return NextResponse.json({ success: true, medicines });
@@ -63,7 +61,7 @@ export async function POST(req: NextRequest) {
     };
 
     db.medicines.unshift(newMedicine);
-    writeDB(db);
+    await writePersistentDB(db);
 
     return NextResponse.json({ success: true, medicine: newMedicine });
   } catch (err) {
