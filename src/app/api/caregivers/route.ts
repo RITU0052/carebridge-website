@@ -27,40 +27,47 @@ export async function POST(req: NextRequest) {
 
     const {
       caregiverName,
-      caregiverPhone,
       caregiverEmail,
+      caregiverPhone,
       relationship = 'Caregiver',
       accessLevel = 'Full Access',
-      whatsappAlertsEnabled = true,
-      emailAlertsEnabled = true,
+      whatsappAlertsEnabled = false,
     } = body;
 
-    if (!caregiverName || !caregiverPhone) {
+    if (!caregiverName?.trim() || !caregiverEmail?.trim()) {
       return NextResponse.json(
-        { success: false, error: 'Caregiver name and valid phone number are required.' },
+        { success: false, error: 'Caregiver name and email address are required.' },
         { status: 400 }
       );
     }
 
-    const normalizedPhone = normalizePhoneNumber(caregiverPhone);
+    const normalizedEmail = caregiverEmail.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      return NextResponse.json({ success: false, error: 'Please enter a valid caregiver email address.' }, { status: 400 });
+    }
+
     const db = await readPersistentDB();
+    if (!db.caregiverRelationships) db.caregiverRelationships = [];
+
+    const duplicate = db.caregiverRelationships.find(
+      (rel) => rel.patientUserId === patientUserId && rel.caregiverEmail?.toLowerCase() === normalizedEmail
+    );
+    if (duplicate) {
+      return NextResponse.json({ success: false, error: 'This caregiver email is already connected.' }, { status: 409 });
+    }
 
     const newRecord: CaregiverRelationshipRecord = {
       id: 'rel_' + Math.random().toString(36).substring(2, 9),
       patientUserId,
       caregiverName: caregiverName.trim(),
-      caregiverPhone: normalizedPhone,
-      caregiverEmail: caregiverEmail ? caregiverEmail.trim().toLowerCase() : undefined,
-      relationship: relationship.trim(),
+      caregiverPhone: caregiverPhone ? normalizePhoneNumber(caregiverPhone) : '',
+      caregiverEmail: normalizedEmail,
+      relationship: typeof relationship === 'string' && relationship.trim() ? relationship.trim() : 'Caregiver',
       accessLevel: accessLevel || 'Full Access',
-      whatsappAlertsEnabled: Boolean(whatsappAlertsEnabled),
-      emailAlertsEnabled: Boolean(emailAlertsEnabled),
+      whatsappAlertsEnabled: Boolean(whatsappAlertsEnabled && caregiverPhone),
+      emailAlertsEnabled: true,
       createdAt: new Date().toISOString(),
     };
-
-    if (!db.caregiverRelationships) {
-      db.caregiverRelationships = [];
-    }
 
     db.caregiverRelationships.unshift(newRecord);
     await writePersistentDB(db);
@@ -83,17 +90,12 @@ export async function DELETE(req: NextRequest) {
     }
 
     const db = await readPersistentDB();
-    db.caregiverRelationships = (db.caregiverRelationships || []).filter((rel) => {
-      if (rel.id === id) {
-        // Scoped check if session is active
-        if (sessionUserId && rel.patientUserId !== sessionUserId) {
-          return true; // Don't delete if unauthorized
-        }
-        return false;
-      }
-      return true;
-    });
+    const relationship = (db.caregiverRelationships || []).find((rel) => rel.id === id);
+    if (relationship && sessionUserId && relationship.patientUserId !== sessionUserId) {
+      return NextResponse.json({ success: false, error: 'Unauthorized to revoke this caregiver access.' }, { status: 403 });
+    }
 
+    db.caregiverRelationships = (db.caregiverRelationships || []).filter((rel) => rel.id !== id);
     await writePersistentDB(db);
     return NextResponse.json({ success: true, message: 'Caregiver permission revoked successfully.' });
   } catch (err) {
