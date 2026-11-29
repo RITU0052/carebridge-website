@@ -649,3 +649,46 @@ export async function sendDoctorRejectionEmail(params: {
   }
 }
 
+
+
+/**
+ * Notify a caregiver when a medicine dose is marked Taken or Missed.
+ * Returns simulated=false only when the SMTP provider accepted the message.
+ */
+export async function sendCaregiverMedicineStatusEmail(
+  recipientEmail: string,
+  patientName: string,
+  medicineName: string,
+  dosage: string,
+  scheduledTime: string,
+  status: 'Taken' | 'Missed'
+): Promise<MailDeliveryResult> {
+  const { transporter, config } = createTransporter();
+  const subject = `CareBridge: ${medicineName} marked ${status}`;
+  const statusColor = status === 'Taken' ? '#15803d' : '#be123c';
+  const html = `
+    <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:24px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;">
+      <h2 style="color:#0f766e;">CareBridge Medicine Update</h2>
+      <p>Hello,</p>
+      <p>${patientName} has marked a scheduled medicine dose as:</p>
+      <p style="font-size:22px;font-weight:700;color:${statusColor};">${status.toUpperCase()}</p>
+      <p><strong>Medicine:</strong> ${medicineName}</p>
+      <p><strong>Dosage:</strong> ${dosage}</p>
+      <p><strong>Scheduled time:</strong> ${scheduledTime}</p>
+      <p style="color:#64748b;font-size:12px;">Automated notification from CareBridge.</p>
+    </div>`;
+  if (!transporter) {
+    const error = 'SMTP credentials not configured (SMTP_USER/SMTP_PASS missing).';
+    logEmailDispatch('MEDICINE_STATUS', recipientEmail, subject, `${medicineName}: ${status}`, false, error);
+    return { success: false, simulated: true, error };
+  }
+  try {
+    await transporter.sendMail({ from: config.from, to: recipientEmail, subject, html });
+    logEmailDispatch('MEDICINE_STATUS', recipientEmail, subject, `${medicineName}: ${status}`, true);
+    return { success: true };
+  } catch (err: any) {
+    const error = err?.message || 'SMTP send failed.';
+    logEmailDispatch('MEDICINE_STATUS', recipientEmail, subject, `${medicineName}: ${status}`, false, error);
+    return { success: false, error };
+  }
+}
