@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { readDB, writeDB } from '@/lib/db';
+import { readPersistentDB } from '@/lib/db';
 import { verifyPassword, hashPassword } from '@/lib/passwords';
 import { checkRateLimit } from '@/lib/rateLimit';
 
@@ -14,7 +14,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, message: 'Please provide both email and password.' }, { status: 400 });
     }
 
-    const db = readDB();
+    const db = await readPersistentDB();
     const cleanEmail = email.trim().toLowerCase();
     let user = db.users.find((u) => u.email.toLowerCase() === cleanEmail);
 
