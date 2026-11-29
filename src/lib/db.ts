@@ -68,7 +68,7 @@ export interface EmergencyContactRecord {
 
 export interface EmailLogRecord {
   id: string;
-  type: 'OTP' | 'PASSWORD_RESET' | 'MEDICINE_REMINDER' | 'DAILY_SUMMARY' | 'FEEDBACK_ALERT' | 'FEEDBACK_CONFIRM';
+  type: 'OTP' | 'PASSWORD_RESET' | 'MEDICINE_REMINDER' | 'MEDICINE_STATUS' | 'DAILY_SUMMARY' | 'FEEDBACK_ALERT' | 'FEEDBACK_CONFIRM';
   recipient: string;
   subject: string;
   body: string;
