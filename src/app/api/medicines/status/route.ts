@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { readDB, writeDB, MedicineAdherenceLogRecord, NotificationLogRecord } from '@/lib/db';
 import { sendCaregiverMedicineStatusAlert } from '@/lib/whatsapp';
+import { sendCaregiverMedicineStatusEmail } from '@/lib/mailer';
 
 export async function POST(req: NextRequest) {
   try {
@@ -57,7 +58,7 @@ export async function POST(req: NextRequest) {
     if (!db.adherenceLogs) {
       db.adherenceLogs = [];
     }
-    db.adherenceLogs.unshift(adherenceRecord);
+    if (status !== 'Pending') db.adherenceLogs.unshift(adherenceRecord);
 
     // 2. Fetch user preferences
     const userPrefs = (db.notificationPreferences || []).find((p) => p.userId === userId) || {
@@ -76,8 +77,35 @@ export async function POST(req: NextRequest) {
     const patientName = patientUser ? patientUser.name : 'Your parent';
 
     const connectedCaregivers = (db.caregiverRelationships || []).filter(
-      (rel) => rel.patientUserId === userId && rel.whatsappAlertsEnabled
+      (rel) => rel.patientUserId === userId
     );
+    const emailCaregivers = connectedCaregivers.filter((rel) => rel.emailAlertsEnabled && rel.caregiverEmail);
+    const emailResults: any[] = [];
+
+    if ((status === 'Taken' || status === 'Missed' || status === 'Skipped') && userPrefs.emailNotifications) {
+      const recipients = emailCaregivers.length > 0
+        ? emailCaregivers.map((cg) => ({ name: cg.caregiverName, email: cg.caregiverEmail! }))
+        : patientUser?.email ? [{ name: patientName, email: patientUser.email }] : [];
+      for (const recipient of recipients) {
+        const emailResponse = await sendCaregiverMedicineStatusEmail(
+          recipient.email, patientName, medicine.name, medicine.dosage, timeDisplay,
+          status === 'Taken' ? 'Taken' : 'Missed'
+        );
+        const emailLog: NotificationLogRecord = {
+          id: 'ntf_' + Math.random().toString(36).substring(2, 9),
+          userId,
+          type: status === 'Taken' ? 'medicine_taken' : 'medicine_skipped',
+          recipient: recipient.email,
+          channel: 'email',
+          status: emailResponse.success ? 'SENT' : emailResponse.simulated ? 'NOT_CONFIGURED' : 'FAILED',
+          failureReason: emailResponse.error,
+          sentAt: nowIso,
+        };
+        if (!db.notificationLogs) db.notificationLogs = [];
+        db.notificationLogs.unshift(emailLog);
+        emailResults.push({ caregiverName: recipient.name, recipient: recipient.email, sent: emailResponse.success, simulated: emailResponse.simulated || false, error: emailResponse.error });
+      }
+    }
 
     // Also include emergency contacts with phone numbers if no explicit caregiver relationship exists
     const emergencyCaregivers =
@@ -91,12 +119,12 @@ export async function POST(req: NextRequest) {
               whatsappAlertsEnabled: true,
             }));
 
-    const targetCaregivers = [...connectedCaregivers, ...emergencyCaregivers];
+    const targetCaregivers = [...connectedCaregivers.filter((cg) => cg.whatsappAlertsEnabled), ...emergencyCaregivers];
     const whatsappResults: any[] = [];
     let whatsappSentCount = 0;
 
     // Send WhatsApp notification if status is Taken/Skipped and preferences permit
-    if ((status === 'Taken' || status === 'Skipped' || status === 'Missed') && userPrefs.whatsappNotifications && userPrefs.caregiverStatusAlerts) {
+    if (status !== 'Pending' && (status === 'Taken' || status === 'Skipped' || status === 'Missed') && userPrefs.whatsappNotifications && userPrefs.caregiverStatusAlerts) {
       for (const cg of targetCaregivers) {
         if (!cg.caregiverPhone) continue;
 
@@ -153,6 +181,8 @@ export async function POST(req: NextRequest) {
       lastUpdated: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       whatsappNotificationsSent: whatsappSentCount,
       whatsappResults,
+      emailNotificationsSent: emailResults.filter((r) => r.sent).length,
+      emailResults,
     });
   } catch (err) {
     console.error('Medicine status update error:', err);
