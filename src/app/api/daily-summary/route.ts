@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { readDB } from '@/lib/db';
+import { readPersistentDB } from '@/lib/db';
 import { sendDailySummaryEmail } from '@/lib/mailer';
 
 export async function GET(req: NextRequest) {
@@ -8,7 +8,7 @@ export async function GET(req: NextRequest) {
     const userId = searchParams.get('userId');
     if (!userId) return NextResponse.json({ success: false, error: 'A signed-in user is required.' }, { status: 401 });
 
-    const db = readDB();
+    const db = await readPersistentDB();
     const user = db.users.find((u) => u.id === userId && !u.isDeleted && u.status !== 'Deleted');
     if (!user) return NextResponse.json({ success: false, error: 'Your CareBridge account was not found. Please sign in again.' }, { status: 404 });
     const medicines = db.medicines.filter((m) => m.userId === userId);
@@ -126,8 +126,26 @@ export async function POST(req: NextRequest) {
       <p style="color: #334155; font-size: 13px;">${reports.length} report(s) stored in Vault.</p>
     `;
 
+    let sentTo: string[] = [];
     if (sendEmail) {
-      const delivery = await sendDailySummaryEmail(user.email, summaryContent, user.name);
+      const linkedCaregivers = (db.caregiverRelationships || []).filter(
+        (rel) => rel.patientUserId === userId && rel.emailAlertsEnabled !== false
+      );
+      const caregiverEmails = linkedCaregivers.map((rel) => {
+        const caregiverAccount = rel.caregiverUserId
+          ? db.users.find((candidate) => candidate.id === rel.caregiverUserId && !candidate.isDeleted && candidate.status !== 'Deleted')
+          : undefined;
+        return caregiverAccount?.email || rel.caregiverEmail || '';
+      });
+      sentTo = Array.from(new Set([user.email, ...caregiverEmails]
+        .map((email) => email.trim().toLowerCase())
+        .filter((email) => /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))));
+
+      if (sentTo.length === 0) {
+        return NextResponse.json({ success: false, error: 'No valid patient or linked caregiver email address was found.' }, { status: 400 });
+      }
+
+      const delivery = await sendDailySummaryEmail(sentTo, summaryContent, user.name);
       if (!delivery.success) {
         return NextResponse.json({ success: false, error: delivery.error || 'Email delivery failed. Please check SMTP configuration.' }, { status: 502 });
       }
@@ -135,7 +153,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: sendEmail ? `Daily health summary dispatched to ${user.email}!` : 'Daily summary generated.',
+      message: sendEmail ? `Daily health summary sent to patient and linked caregiver email(s): ${sentTo.join(', ')}. Sender: CareBridge notifications.` : 'Daily summary generated.',
       summaryContent,
     });
   } catch (err) {
