@@ -29,10 +29,13 @@ export function DailySummaryWidget() {
   const fetchSummary = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/daily-summary?userId=${user?.id || 'usr_demo_1'}`);
+      const res = await fetch(`/api/daily-summary?userId=${encodeURIComponent(user?.id || '')}`);
       const data = await res.json();
       if (data.success) {
         setSummary(data.summary);
+      } else {
+        setSummary(null);
+        setNotice(data.error || 'Unable to load your summary. Please sign in again.');
       }
     } catch (err) {
       console.error('Error fetching summary:', err);
@@ -46,19 +49,23 @@ export function DailySummaryWidget() {
   }, [fetchSummary]);
 
   const handleSendDailyEmail = async () => {
+    if (!user?.id) {
+      setNotice('Your session has expired. Please sign in again.');
+      return;
+    }
     setEmailing(true);
     setNotice('');
     try {
       const res = await fetch('/api/daily-summary', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: user?.id || 'usr_demo_1', sendEmail: true }),
+        body: JSON.stringify({ userId: user?.id, sendEmail: true }),
       });
       const data = await res.json();
       if (data.success) {
         setNotice(data.message);
       } else {
-        setNotice('Failed to dispatch daily email summary.');
+        setNotice(data.error || 'Failed to dispatch daily email summary.');
       }
     } catch (err) {
       console.error('Email summary error:', err);
