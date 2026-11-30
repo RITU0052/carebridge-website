@@ -5,10 +5,12 @@ import { sendDailySummaryEmail } from '@/lib/mailer';
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
-    const userId = searchParams.get('userId') || 'usr_demo_1';
+    const userId = searchParams.get('userId');
+    if (!userId) return NextResponse.json({ success: false, error: 'A signed-in user is required.' }, { status: 401 });
 
     const db = readDB();
-    const user = db.users.find((u) => u.id === userId) || db.users[0];
+    const user = db.users.find((u) => u.id === userId && !u.isDeleted && u.status !== 'Deleted');
+    if (!user) return NextResponse.json({ success: false, error: 'Your CareBridge account was not found. Please sign in again.' }, { status: 404 });
     const medicines = db.medicines.filter((m) => m.userId === userId);
     const vitals = db.vitals.filter((v) => v.userId === userId);
     const reports = db.reports.filter((r) => r.userId === userId);
@@ -77,7 +79,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { userId = 'usr_demo_1', sendEmail = true } = body;
+    const { userId, sendEmail = true } = body;
+    if (!userId || typeof userId !== 'string') return NextResponse.json({ success: false, error: 'A signed-in user is required.' }, { status: 401 });
 
     const db = readDB();
     const user = db.users.find((u) => u.id === userId) || db.users[0];
@@ -123,7 +126,10 @@ export async function POST(req: NextRequest) {
     `;
 
     if (sendEmail) {
-      await sendDailySummaryEmail(user.email, summaryContent, user.name);
+      const delivery = await sendDailySummaryEmail(user.email, summaryContent, user.name);
+      if (!delivery.success) {
+        return NextResponse.json({ success: false, error: delivery.error || 'Email delivery failed. Please check SMTP configuration.' }, { status: 502 });
+      }
     }
 
     return NextResponse.json({
