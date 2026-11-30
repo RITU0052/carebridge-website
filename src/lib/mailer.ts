@@ -199,7 +199,7 @@ export async function sendPasswordResetEmail(
   }
 
   try {
-    await transporter.sendMail({ from: config.from, to: recipientEmail, subject, html });
+    await transporter.sendMail({ from: config.from, to: recipients, subject, html });
     console.log(`[Password Reset Email] Sent successfully to ${recipientEmail}`);
     logEmailDispatch('PASSWORD_RESET', recipientEmail, subject, `Reset Token: ${resetToken}`, true);
     return { success: true };
@@ -261,11 +261,13 @@ export async function sendMedicineReminderEmail(
 }
 
 export async function sendDailySummaryEmail(
-  recipientEmail: string,
+  recipientEmail: string | string[],
   summaryContent: string,
   name?: string
 ): Promise<MailDeliveryResult> {
-  console.log(`[Daily Summary Email] Starting dispatch to: ${recipientEmail}`);
+  const recipients = Array.isArray(recipientEmail) ? recipientEmail : [recipientEmail];
+  const recipientLabel = recipients.join(', ');
+  console.log(`[Daily Summary Email] Starting dispatch to: ${recipientLabel}`);
   const { transporter, config } = createTransporter();
 
   const subject = `☀️ CareBridge Daily Health Summary - ${new Date().toLocaleDateString()}`;
@@ -284,19 +286,19 @@ export async function sendDailySummaryEmail(
   if (!transporter) {
     const errorMsg = 'SMTP credentials not configured.';
     console.warn(`[Daily Summary Email] Failed: ${errorMsg}`);
-    logEmailDispatch('DAILY_SUMMARY', recipientEmail, subject, `Daily Summary Dispatch`, false, errorMsg);
+    logEmailDispatch('DAILY_SUMMARY', recipientLabel, subject, `Daily Summary Dispatch`, false, errorMsg);
     return { success: false, simulated: true, error: errorMsg };
   }
 
   try {
     await transporter.sendMail({ from: config.from, to: recipientEmail, subject, html });
-    console.log(`[Daily Summary Email] Sent successfully to ${recipientEmail}`);
-    logEmailDispatch('DAILY_SUMMARY', recipientEmail, subject, `Daily Summary Dispatch`, true);
+    console.log(`[Daily Summary Email] Sent successfully to ${recipientLabel}`);
+    logEmailDispatch('DAILY_SUMMARY', recipientLabel, subject, `Daily Summary Dispatch`, true);
     return { success: true };
   } catch (err: any) {
     const errorMsg = err?.message || 'SMTP send failed.';
     console.error('[Daily Summary Email] Send failure:', errorMsg);
-    logEmailDispatch('DAILY_SUMMARY', recipientEmail, subject, `Daily Summary Dispatch`, false, errorMsg);
+    logEmailDispatch('DAILY_SUMMARY', recipientLabel, subject, `Daily Summary Dispatch`, false, errorMsg);
     return { success: false, error: errorMsg };
   }
 }
