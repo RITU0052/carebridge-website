@@ -82,7 +82,7 @@ export async function POST(req: NextRequest) {
     const { userId, sendEmail = true } = body;
     if (!userId || typeof userId !== 'string') return NextResponse.json({ success: false, error: 'A signed-in user is required.' }, { status: 401 });
 
-    const db = readDB();
+    const db = await readPersistentDB();
     const user = db.users.find((u) => u.id === userId && !u.isDeleted && u.status !== 'Deleted');
     if (!user) return NextResponse.json({ success: false, error: 'Your CareBridge account was not found. Please sign in again.' }, { status: 404 });
     const medicines = db.medicines.filter((m) => m.userId === userId);
@@ -139,7 +139,7 @@ export async function POST(req: NextRequest) {
       });
       sentTo = Array.from(new Set([user.email, ...caregiverEmails]
         .map((email) => email.trim().toLowerCase())
-        .filter((email) => /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))));
+        .filter((email) => email !== 'sarah@example.com' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))));
 
       if (sentTo.length === 0) {
         return NextResponse.json({ success: false, error: 'No valid patient or linked caregiver email address was found.' }, { status: 400 });
