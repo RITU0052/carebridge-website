@@ -199,7 +199,7 @@ export async function sendPasswordResetEmail(
   }
 
   try {
-    await transporter.sendMail({ from: config.from, to: recipients, subject, html });
+    await transporter.sendMail({ from: config.from, to: recipientEmail, subject, html });
     console.log(`[Password Reset Email] Sent successfully to ${recipientEmail}`);
     logEmailDispatch('PASSWORD_RESET', recipientEmail, subject, `Reset Token: ${resetToken}`, true);
     return { success: true };
